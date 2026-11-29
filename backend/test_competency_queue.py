@@ -199,8 +199,8 @@ class TestCompetencyQueue(unittest.TestCase):
             self.assertEqual(len(res), 1)
 
     def test_stage_dispatch_assessing(self):
-        """Verifies stage == 'assessing' dispatches to assess_employee_competencies."""
-        with patch("run_competency_queue.assess_employee_competencies", new_callable=AsyncMock) as mock_assessor:
+        """Verifies stage == 'assessing' dispatches to run_employee_competency_assessment."""
+        with patch("run_competency_queue.run_employee_competency_assessment", new_callable=AsyncMock) as mock_assessor:
             mock_assessor.return_value = {"ok": True, "employee_name": "Juan Dela Cruz"}
             res = asyncio.run(dispatch_stage("assessing", "emp-uuid-2", 6, client=self.mock_client))
             self.assertTrue(mock_assessor.await_count == 1)
@@ -208,6 +208,7 @@ class TestCompetencyQueue(unittest.TestCase):
             self.assertIsInstance(call_arg, CompetencyAssessmentRequest)
             self.assertEqual(call_arg.employee_id, "emp-uuid-2")
             self.assertEqual(call_arg.cycle_id, 6)
+            self.assertEqual(mock_assessor.await_args[1].get("client"), self.mock_client)
             self.assertEqual(res["ok"], True)
 
     def test_cycle_scoped_upsert_keys(self):
@@ -269,22 +270,44 @@ class TestQueueDrainEndpoint(unittest.TestCase):
         self.app.include_router(router)
         self.client = TestClient(self.app)
 
+    def test_drain_endpoint_unconfigured_fails_closed(self):
+        """Endpoint fails closed with 503 when QUEUE_DRAIN_SECRET is unset."""
+        with patch("app.routes.competency_assessment.settings.QUEUE_DRAIN_SECRET", ""):
+            res = self.client.post(
+                "/api/competency-assessment/queue/drain",
+                headers={"X-Queue-Secret": "cictrix-queue-drain-secret"},
+            )
+            self.assertEqual(res.status_code, 503)
+
     def test_drain_endpoint_unauthorized(self):
         """Endpoint rejects requests missing or with invalid X-Queue-Secret header."""
-        # 1. Missing header
-        res_missing = self.client.post("/api/competency-assessment/queue/drain")
-        self.assertEqual(res_missing.status_code, 401)
+        with patch("app.routes.competency_assessment.settings.QUEUE_DRAIN_SECRET", "configured-test-secret"):
+            # 1. Missing header
+            res_missing = self.client.post("/api/competency-assessment/queue/drain")
+            self.assertEqual(res_missing.status_code, 401)
 
-        # 2. Invalid header
-        res_invalid = self.client.post(
-            "/api/competency-assessment/queue/drain",
-            headers={"X-Queue-Secret": "invalid-wrong-secret"},
-        )
-        self.assertEqual(res_invalid.status_code, 401)
+            # 2. Invalid header (including retired hardcoded fallback)
+            res_invalid = self.client.post(
+                "/api/competency-assessment/queue/drain",
+                headers={"X-Queue-Secret": "cictrix-queue-drain-secret"},
+            )
+            self.assertEqual(res_invalid.status_code, 401)
+
+    def test_drain_endpoint_limit_capped(self):
+        """Endpoint rejects limit values above MAX_QUEUE_DRAIN_LIMIT (10)."""
+        with patch("app.routes.competency_assessment.settings.QUEUE_DRAIN_SECRET", "configured-test-secret"):
+            res = self.client.post(
+                "/api/competency-assessment/queue/drain?limit=50",
+                headers={"X-Queue-Secret": "configured-test-secret"},
+            )
+            self.assertEqual(res.status_code, 422)
 
     def test_drain_endpoint_authorized(self):
-        """Endpoint executes drain_queue when header matches configured or fallback secret."""
-        with patch("run_competency_queue.drain_queue", new_callable=AsyncMock) as mock_drain:
+        """Endpoint executes drain_queue when header matches configured secret."""
+        mock_service_client = MagicMock()
+        with patch("app.routes.competency_assessment.settings.QUEUE_DRAIN_SECRET", "configured-test-secret"), \
+             patch("app.routes.competency_assessment.db.get_service_client", return_value=mock_service_client), \
+             patch("run_competency_queue.drain_queue", new_callable=AsyncMock) as mock_drain:
             mock_drain.return_value = {
                 "total": 1,
                 "succeeded": 1,
@@ -295,7 +318,7 @@ class TestQueueDrainEndpoint(unittest.TestCase):
 
             res = self.client.post(
                 "/api/competency-assessment/queue/drain?limit=5",
-                headers={"X-Queue-Secret": "cictrix-queue-drain-secret"},
+                headers={"X-Queue-Secret": "configured-test-secret"},
             )
             self.assertEqual(res.status_code, 200)
             data = res.json()

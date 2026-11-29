@@ -20,6 +20,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import os
+import re
 import sys
 import time
 from datetime import datetime, timezone
@@ -41,8 +42,8 @@ try:
     from app.core.supabase_client import db
     from app.routes.competency_assessment import (
         CompetencyAssessmentRequest,
-        assess_employee_competencies,
         match_employee_targets,
+        run_employee_competency_assessment,
     )
 except Exception as exc:  # noqa: BLE001
     print(f"Could not load application dependencies: {exc}\n")
@@ -144,6 +145,16 @@ def retry_eligible_runs(client, max_retries: int = 3) -> int:
     return len(ids)
 
 
+_KEY_PARAM_RE = re.compile(r"([?&]key=)[^&\s'\"]+", re.IGNORECASE)
+
+
+def _sanitize_error_message(exc: Exception) -> str:
+    """Strip any accidental query-string credentials before storing or printing errors."""
+    detail = getattr(exc, "detail", None)
+    raw = str(detail) if detail is not None else str(exc)
+    return _KEY_PARAM_RE.sub(r"\1[REDACTED]", raw)
+
+
 async def dispatch_stage(
     stage: str,
     employee_id: str,
@@ -153,13 +164,13 @@ async def dispatch_stage(
     """
     Dispatches run based on stage:
     - if stage == 'matching': calls match_employee_targets(employee_id, cycle_id)
-    - if stage == 'assessing': calls assess_employee_competencies(CompetencyAssessmentRequest(employee_id=employee_id, cycle_id=cycle_id))
+    - if stage == 'assessing': calls run_employee_competency_assessment(CompetencyAssessmentRequest(...), client=client)
     """
     if stage == "matching":
         return await match_employee_targets(employee_id=employee_id, cycle_id=cycle_id, client=client)
     elif stage == "assessing":
         req = CompetencyAssessmentRequest(employee_id=employee_id, cycle_id=cycle_id)
-        return await assess_employee_competencies(req)
+        return await run_employee_competency_assessment(req, client=client)
     else:
         raise ValueError(f"Unknown queue stage: {stage}")
 
@@ -212,7 +223,7 @@ async def process_single_run(
             "cycle_id": cycle_id,
         }
     except Exception as exc:
-        err_msg = str(exc)
+        err_msg = _sanitize_error_message(exc)
         fail_payload = fail_run(
             client=client,
             run_id=run_id,

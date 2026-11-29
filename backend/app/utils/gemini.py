@@ -15,10 +15,27 @@ Returns an object exposing `.text`, so callers' existing
 from __future__ import annotations
 
 from typing import Optional
+import uuid
 
 import httpx
 
 _ENDPOINT = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+
+
+class GeminiAPIError(RuntimeError):
+    """Sanitized upstream Gemini error carrying only status code and correlation ID."""
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        status_code: Optional[int] = None,
+        correlation_id: Optional[str] = None,
+    ):
+        self.status_code = status_code
+        self.correlation_id = correlation_id or uuid.uuid4().hex[:12]
+        status_part = f"status={self.status_code}, " if self.status_code is not None else ""
+        super().__init__(f"{message} ({status_part}ref={self.correlation_id})")
 
 
 class GeminiResponse:
@@ -41,7 +58,9 @@ def generate_content(
     """Call Gemini generateContent and return the model's text.
 
     Mirrors the previous SDK usage: a system instruction, one user message, and
-    JSON output constrained by `response_schema` when supplied.
+    JSON output constrained by `response_schema` when supplied. Passes the API
+    key via `x-goog-api-key` header (never URL query params) and raises a
+    sanitized `GeminiAPIError` so secrets or upstream URLs never leak.
     """
     generation_config: dict = {
         "responseMimeType": "application/json",
@@ -57,15 +76,36 @@ def generate_content(
     }
 
     url = _ENDPOINT.format(model=model)
-    response = httpx.post(url, params={"key": api_key}, json=body, timeout=timeout)
-    response.raise_for_status()
-    data = response.json()
+    try:
+        response = httpx.post(
+            url,
+            headers={"x-goog-api-key": api_key},
+            json=body,
+            timeout=timeout,
+        )
+        response.raise_for_status()
+    except httpx.HTTPStatusError as exc:
+        raise GeminiAPIError(
+            "Gemini upstream request failed",
+            status_code=exc.response.status_code if exc.response is not None else None,
+        ) from None
+    except httpx.RequestError:
+        raise GeminiAPIError("Gemini upstream network error") from None
+
+    try:
+        data = response.json()
+    except ValueError:
+        raise GeminiAPIError(
+            "Gemini returned invalid JSON",
+            status_code=response.status_code,
+        ) from None
 
     try:
         text = data["candidates"][0]["content"]["parts"][0]["text"]
-    except (KeyError, IndexError) as exc:
-        # A blocked or empty response — surface the payload so the caller's 502
-        # carries something diagnosable rather than a bare KeyError.
-        raise ValueError(f"Gemini returned no text content: {data}") from exc
+    except (KeyError, IndexError, TypeError):
+        raise GeminiAPIError(
+            "Gemini returned no text content",
+            status_code=response.status_code,
+        ) from None
 
     return GeminiResponse(text)

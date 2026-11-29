@@ -87,7 +87,11 @@ export const QualifiedApplicantsRSPPage = ({ mode = 'score' }: QualifiedApplican
             primaryError = err;
           }
           try {
-            const res = await fetch('/api/applicants/?skip=0&limit=1000');
+            const { data: sessionData } = await supabase.auth.getSession();
+            const token = sessionData.session?.access_token;
+            const res = await fetch('/api/applicants/?skip=0&limit=1000', {
+              headers: token ? { Authorization: `Bearer ${token}` } : {},
+            });
             const ct = res.headers.get('content-type') ?? '';
             if (res.ok && ct.includes('application/json')) {
               const payload = await res.json();

@@ -13,16 +13,15 @@ router = APIRouter(prefix="/api/applicants", tags=["applicants"])
 @router.post("/", response_model=ApplicantResponse, status_code=201)
 async def create_applicant(
     applicant: ApplicantCreate = Body(...),
-    # current_user: UserRole = Depends(require_role("ADMIN", "PM", "RSP", "LND")),  # Disabled for testing
+    current_user: TokenData = Depends(require_role("RSP", "ADMIN")),
 ):
     """
-    Create a new applicant (Admin/PM/RSP/LND only).
+    Create a new applicant (RSP/ADMIN only).
     
     CRITICAL: Handles Supabase NOT NULL constraints by providing safe defaults.
     If this breaks, check Supabase table schema for new NOT NULL columns.
     """
     try:
-        # Use service client for admin operations (falls back to anon if service key not available)
         client = db.get_service_client()
         insert_data = applicant.model_dump()
         
@@ -53,45 +52,30 @@ async def create_applicant(
         if not insert_data.get('gender'):
             insert_data.pop('gender', None)
         
-        print("[DEBUG] Applicant create payload:", insert_data)
-        
         response = client.table("applicants").insert(insert_data).execute()
-        print("[DEBUG] Full Supabase response:", response)
-        print("[DEBUG] Response data:", response.data)
-        print("[DEBUG] Response error:", response.error if hasattr(response, 'error') else "No error attr")
         
         # Better error handling
         if hasattr(response, 'error') and response.error:
-            error_msg = str(response.error)
-            print(f"[ERROR] Supabase returned error: {error_msg}")
             raise HTTPException(
                 status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                detail=f"Database error: {error_msg}",
+                detail="Failed to create applicant record.",
             )
         
         if not response.data or len(response.data) == 0:
-            print("[ERROR] Supabase insert returned empty data")
-            print(f"[ERROR] Full response object: {response}")
             raise HTTPException(
                 status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                detail="Failed to create applicant record - no data returned from database",
+                detail="Failed to create applicant record.",
             )
         
         created_applicant = response.data[0]
-        print("[DEBUG] Successfully created applicant with ID:", created_applicant.get('id'))
         return created_applicant
         
     except HTTPException:
         raise
-    except Exception as e:
-        error_msg = str(e)
-        print("[EXCEPTION] Applicant creation error:", error_msg)
-        print("[EXCEPTION] Error type:", type(e).__name__)
-        import traceback
-        print("[EXCEPTION] Traceback:", traceback.format_exc())
+    except Exception:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Failed to create applicant record: {error_msg}",
+            detail="Failed to create applicant record.",
         )
 
 
@@ -100,16 +84,15 @@ async def create_applicant(
 async def list_applicants(
     skip: Optional[int] = Query(0, ge=0),
     limit: Optional[int] = Query(1000, ge=1, le=10000),
+    current_user: TokenData = Depends(require_role("RSP", "ADMIN")),
 ):
     """
-    List all applicants. No authentication required - returns all applicants.
-    Frontend uses this endpoint to retrieve applicants while bypassing RLS policies.
+    List applicants (RSP/ADMIN only).
     """
     try:
         try:
             client = db.get_client()
-        except Exception as client_err:
-            print(f"[WARNING] Supabase client unconfigured or unavailable: {client_err}")
+        except Exception:
             return []
 
         # Defensive: handle skip/limit as int, fallback to defaults if invalid
@@ -122,15 +105,13 @@ async def list_applicants(
         except Exception:
             limit_val = 1000
 
-        # Return all applicants without filtering
         query = client.table("applicants").select("*")
 
         # Apply pagination
         response = query.range(skip_val, skip_val + limit_val - 1).execute()
         return response.data or []
 
-    except Exception as e:
-        print(f"[WARNING] list_applicants failed: {e}")
+    except Exception:
         return []
 
 
@@ -169,10 +150,10 @@ async def get_applicant(
 
     except HTTPException:
         raise
-    except Exception as e:
+    except Exception:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Failed to fetch applicant: {str(e)}",
+            detail="Failed to fetch applicant.",
         )
 
 
@@ -211,10 +192,10 @@ async def update_applicant(
 
     except HTTPException:
         raise
-    except Exception as e:
+    except Exception:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Failed to update applicant: {str(e)}",
+            detail="Failed to update applicant.",
         )
 
 
@@ -293,8 +274,8 @@ async def update_applicant_status(
 
     except HTTPException:
         raise
-    except Exception as e:
+    except Exception:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Failed to update applicant status: {str(e)}",
+            detail="Failed to update applicant status.",
         )

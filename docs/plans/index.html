@@ -62,13 +62,18 @@
   <main>
     <h1>Plans</h1>
     <p class="lede">Feature plans and their session summaries. Newest first.</p>
-    <p class="counts">142 plans &middot; 135 done</p>
+    <p class="counts">143 plans &middot; 135 done</p>
 
     <section>
       <h2>Plans</h2>
       <table>
         <thead><tr><th>Date</th><th>Plan</th><th>Status</th></tr></thead>
         <tbody>
+      <tr>
+        <td class="date">2026-11-30</td>
+        <td><a href="2026-11-30-security-phase1a-backend-containment.md">Security Phase 1A — backend containment and key-rotation unblock</a><p class="summary">Upgrade supabase-py off 2.4.2 to unblock sb_secret_ rotation, remove hardcoded JWT/queue secrets and dead HS256 auth bypass, move GEMINI_API_KEY to x-goog-api-key with sanitized errors, gate unauthenticated AI/email/applicant routes with frontend Bearer tokens, and add .vercelignore/.gitignore protections.</p></td>
+        <td class="status"><span class="badge badge-info">In Progress</span></td>
+      </tr>
       <tr>
         <td class="date">2026-11-28</td>
         <td><a href="2026-11-28-public-applicant-flow-mobile.md">Public applicant flow mobile compatibility</a><p class="summary">Make the public applicant flow (Job Portal, Job Details, Application Wizard, and Status Tracker) mobile-compatible using Modern Web Guidance best practices, and enforce modern-web-guidance in project rules for all future UI changes.</p></td>
@@ -788,6 +793,10 @@
       <table>
         <thead><tr><th>Date</th><th>Summary</th></tr></thead>
         <tbody>
+      <tr>
+        <td class="date">2026-11-30</td>
+        <td><a href="../session-summaries/2026-11-30-security-phase1a-backend-containment-summary.md">Security Phase 1A — backend containment and key-rotation unblock</a><p class="summary">Upgraded supabase-py to 2.28.3 (unblocking sb_secret_ rotation), removed hardcoded JWT/queue secrets and dead HS256 auth bypass, moved GEMINI_API_KEY to x-goog-api-key with sanitized errors, gated unauthenticated AI/email/applicant routes with frontend Bearer tokens, and added .vercelignore/.gitignore protections. Verified in Docker (python:3.11-slim, 54/54 backend tests) plus frontend sanity and smoke suites (206 files, 1,891 tests).</p><p class="meta">Plan: <a href="2026-11-30-security-phase1a-backend-containment.md">2026-11-30-security-phase1a-backend-containment.md</a></p></td>
+      </tr>
       <tr>
         <td class="date">2026-11-28</td>
         <td><a href="../session-summaries/2026-11-28-security-audit-refresh-summary.md">Security audit refresh and remediation plan update (F22–F37)</a><p class="summary">Completed a full quick-profile security-audit run against upstream/main (ca43e25), refreshed read-only live Supabase advisor and catalog baselines, and updated 2026-10-16-security-remediation.md with 16 new findings (F22–F37) and progress deltas on F1–F21.</p></td>
