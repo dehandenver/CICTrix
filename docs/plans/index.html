@@ -62,7 +62,7 @@
   <main>
     <h1>Plans</h1>
     <p class="lede">Feature plans and their session summaries. Newest first.</p>
-    <p class="counts">141 plans &middot; 133 done</p>
+    <p class="counts">142 plans &middot; 135 done</p>
 
     <section>
       <h2>Plans</h2>
@@ -75,9 +75,14 @@
         <td class="status"><span class="badge badge-success">Done</span></td>
       </tr>
       <tr>
+        <td class="date">2026-11-28</td>
+        <td><a href="2026-11-28-landing-page-modernization.md">Modernize ABYAN landing page</a><p class="summary">Fix mobile header overflow, touch and keyboard Login access, WCAG focus and contrast blockers, responsive vacancy table and pagination, civic trust cues, and asset/bfcache performance on the public ABYAN landing page.</p></td>
+        <td class="status"><span class="badge badge-success">Done</span></td>
+      </tr>
+      <tr>
         <td class="date">2026-11-24</td>
-        <td><a href="2026-11-24-core-bug-fixes-batch-1.md">Fix core data, workflow, and UI bugs (Batch 1)</a><p class="summary">Eliminate 1,000-row Supabase truncation, fix PCPT scoring inversion and PHT date gates, repair Interviewer drafts, Applicant Tracker signing/regret details, Office Console scope leak, Super Admin live stats, toast z-index, button hover contrast, Applicant Wizard reload guard, and Succession Evidence modal counting.</p></td>
-        <td class="status"><span class="badge badge-info">In Progress</span></td>
+        <td><a href="2026-11-24-core-bug-fixes-batch-1.md">Fix core data, workflow, and UI bugs (Batch 1)</a><p class="summary">Merged via PR #117 (2728513). Eliminated 1,000-row Supabase truncation, fixed PCPT scoring inversion and PHT date gates, repaired Interviewer drafts, Applicant Tracker signing/regret details, Office Console scope leak, Super Admin live stats, toast z-index, button hover contrast, Applicant Wizard reload guard, and Succession Evidence modal counting.</p></td>
+        <td class="status"><span class="badge badge-success">Done</span></td>
       </tr>
       <tr>
         <td class="date">2026-11-22</td>
@@ -641,7 +646,7 @@
       </tr>
       <tr>
         <td class="date">2026-10-16</td>
-        <td><a href="2026-10-16-security-remediation.md">Security remediation (credentials, document encryption, authorization and public applicant flows)</a><p class="summary">Expanded by the October 27 evidence-based review and succession scoring dependency. Contain leaked keys, replace browser-only credentials, enforce role and office authorization, and protect applicant flows, qualification evidence, review decisions and audit history.</p></td>
+        <td><a href="2026-10-16-security-remediation.md">Security remediation (credentials, document encryption, authorization and public applicant flows)</a><p class="summary">Expanded by the October 27 review, succession scoring dependency, and November 28 security-audit refresh (F22–F37). Contain leaked/default secrets and Gemini key disclosure, replace browser-only credentials, lock post-Oct-27 RPCs and parallel anon-open tables, harden document viewers, and enforce role and office authorization.</p></td>
         <td class="status"><span class="badge badge-neutral">Draft</span></td>
       </tr>
       <tr>
@@ -785,11 +790,19 @@
         <tbody>
       <tr>
         <td class="date">2026-11-28</td>
+        <td><a href="../session-summaries/2026-11-28-security-audit-refresh-summary.md">Security audit refresh and remediation plan update (F22–F37)</a><p class="summary">Completed a full quick-profile security-audit run against upstream/main (ca43e25), refreshed read-only live Supabase advisor and catalog baselines, and updated 2026-10-16-security-remediation.md with 16 new findings (F22–F37) and progress deltas on F1–F21.</p></td>
+      </tr>
+      <tr>
+        <td class="date">2026-11-28</td>
         <td><a href="../session-summaries/2026-11-28-public-applicant-flow-mobile-summary.md">Session Summary: Public Applicant Flow Mobile Compatibility</a></td>
       </tr>
       <tr>
+        <td class="date">2026-11-28</td>
+        <td><a href="../session-summaries/2026-11-28-landing-page-modernization-summary.md">Modernize ABYAN landing page — session summary</a><p class="summary">Shipped all 5 phases of the ABYAN public landing page modernization in PR #119 (merged into dehandenver/CICTrix:main at 4ca5d21), verified across desktop and mobile viewports with zero detector findings and passing tests.</p><p class="meta">Plan: <a href="2026-11-28-landing-page-modernization.md">2026-11-28-landing-page-modernization.md</a></p></td>
+      </tr>
+      <tr>
         <td class="date">2026-11-24</td>
-        <td><a href="../session-summaries/2026-11-24-core-bug-fixes-batch-1-summary.md">Core bug fixes (Batch 1) — Summary</a><p class="summary">Implemented all 11 Batch 1 fixes across pagination/chunking, PCPT scoring, Asia/Manila phase dates, Interviewer drafts, Applicant Tracker, Office Console scoping, Super Admin live stats, toast z-index, button hover contrast, Applicant Wizard reload guard, and Succession Evidence modal counting.</p></td>
+        <td><a href="../session-summaries/2026-11-24-core-bug-fixes-batch-1-summary.md">Core bug fixes (Batch 1) — Summary</a><p class="summary">Merged via PR #117 (2728513c2d136b6d91083e55dae2b3fbe7a3c1e8). Implemented all 11 Batch 1 fixes across pagination/chunking, PCPT scoring, Asia/Manila phase dates, Interviewer drafts, Applicant Tracker, Office Console scoping, Super Admin live stats, toast z-index, button hover contrast, Applicant Wizard reload guard, and Succession Evidence modal counting.</p></td>
       </tr>
       <tr>
         <td class="date">2026-11-22</td>

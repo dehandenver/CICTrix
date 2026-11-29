@@ -1,13 +1,13 @@
 ---
 title: Core bug fixes (Batch 1) — Summary
 date: 2026-11-24
-status: In Progress
-summary: Implemented all 11 Batch 1 fixes across pagination/chunking, PCPT scoring, Asia/Manila phase dates, Interviewer drafts, Applicant Tracker, Office Console scoping, Super Admin live stats, toast z-index, button hover contrast, Applicant Wizard reload guard, and Succession Evidence modal counting.
+status: Done
+summary: Merged via PR #117 (2728513c2d136b6d91083e55dae2b3fbe7a3c1e8). Implemented all 11 Batch 1 fixes across pagination/chunking, PCPT scoring, Asia/Manila phase dates, Interviewer drafts, Applicant Tracker, Office Console scoping, Super Admin live stats, toast z-index, button hover contrast, Applicant Wizard reload guard, and Succession Evidence modal counting.
 ---
 
 ## What shipped vs. planned
 
-All 11 items in [docs/plans/2026-11-24-core-bug-fixes-batch-1.md](../plans/2026-11-24-core-bug-fixes-batch-1.md) were implemented on branch `fix/core-bug-fixes-batch-1`:
+All 11 items in [docs/plans/2026-11-24-core-bug-fixes-batch-1.md](../plans/2026-11-24-core-bug-fixes-batch-1.md) shipped on branch `fix/core-bug-fixes-batch-1` and merged to `upstream/main` in **PR #117** (merge commit `2728513c2d136b6d91083e55dae2b3fbe7a3c1e8`, merged `2026-11-24T05:15:08Z`):
 
 - **Track A (Data accuracy):**
   - Added `fetchInChunks` to `src/lib/api/fetchAllRows.ts` and adopted `fetchAllRows` / `fetchInChunks` across `semesterSummaryOfRatings.ts`, `sorSemesterSource.ts` (including fallback `target_settings`), `competencyGapAnalysis.ts` (including `getActiveHeadcountByDepartment`), `trainingNeeds.ts`, `succession.ts` (`getLatestOverallScores` and chunked `departmentsByEmployee`), `hiredApplicantSync.ts`, `ipcrPhaseControl.ts`, `ipcrRatings.ts`, `employees.ts` (`{ count: 'exact', head: true }` in `getEmployeeStatistics`), and centralized paginated helpers in `ipcrSubmissions.ts` used by `PMDashboard.tsx` and `PMIPCRManagement.tsx`.

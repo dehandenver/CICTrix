@@ -1,8 +1,8 @@
 ---
 title: Fix core data, workflow, and UI bugs (Batch 1)
 date: 2026-11-24
-status: In Progress
-summary: Eliminate 1,000-row Supabase truncation, fix PCPT scoring inversion and PHT date gates, repair Interviewer drafts, Applicant Tracker signing/regret details, Office Console scope leak, Super Admin live stats, toast z-index, button hover contrast, Applicant Wizard reload guard, and Succession Evidence modal counting.
+status: Done
+summary: Merged via PR #117 (2728513). Eliminated 1,000-row Supabase truncation, fixed PCPT scoring inversion and PHT date gates, repaired Interviewer drafts, Applicant Tracker signing/regret details, Office Console scope leak, Super Admin live stats, toast z-index, button hover contrast, Applicant Wizard reload guard, and Succession Evidence modal counting.
 ---
 
 ## Goal
