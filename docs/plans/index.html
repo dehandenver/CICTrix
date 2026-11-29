@@ -62,7 +62,7 @@
   <main>
     <h1>Plans</h1>
     <p class="lede">Feature plans and their session summaries. Newest first.</p>
-    <p class="counts">142 plans &middot; 135 done</p>
+    <p class="counts">142 plans &middot; 136 done</p>
 
     <section>
       <h2>Plans</h2>
@@ -126,8 +126,8 @@
       </tr>
       <tr>
         <td class="date">2026-11-05</td>
-        <td><a href="2026-11-05-remove-leaked-key-files.md">Remove leaked Supabase keys from tracked files</a><p class="summary">Untrack scratch/ and .claude/settings.local.json and scrub VERCEL_DEPLOYMENT.md so no tracked file holds a Supabase JWT. Does not stop the key working; rotation is Phase 1.2 of the security remediation plan.</p></td>
-        <td class="status"><span class="badge badge-info">In Progress</span></td>
+        <td><a href="2026-11-05-remove-leaked-key-files.md">Remove leaked Supabase keys from tracked files</a><p class="summary">Merged in PR #98 (cd71e17). Untracked scratch/ and .claude/settings.local.json and scrubbed VERCEL_DEPLOYMENT.md so no tracked file holds a Supabase JWT. Does not stop the key working; rotation is Phase 1.2 of the security remediation plan.</p></td>
+        <td class="status"><span class="badge badge-success">Done</span></td>
       </tr>
       <tr>
         <td class="date">2026-11-05</td>
@@ -646,7 +646,7 @@
       </tr>
       <tr>
         <td class="date">2026-10-16</td>
-        <td><a href="2026-10-16-security-remediation.md">Security remediation (credentials, document encryption, authorization and public applicant flows)</a><p class="summary">Expanded by the October 27 review, succession scoring dependency, and November 28 security-audit refresh (F22–F37). Contain leaked/default secrets and Gemini key disclosure, replace browser-only credentials, lock post-Oct-27 RPCs and parallel anon-open tables, harden document viewers, and enforce role and office authorization.</p></td>
+        <td><a href="2026-10-16-security-remediation.md">Security remediation (credentials, document encryption, authorization and public applicant flows)</a><p class="summary">Consolidated 2026-11-30 from upstream/main (Nov 28 F22–F37 refresh) and the unmerged Nov 2/Nov 5 Phase 1 containment plan. PR #98 removed tracked Supabase JWTs (F1 stays open until rotated). Phase 1 is broken into executable PR slices (1A–1D) and owner steps; status remains Draft pending execution approval.</p></td>
         <td class="status"><span class="badge badge-neutral">Draft</span></td>
       </tr>
       <tr>
@@ -789,6 +789,10 @@
         <thead><tr><th>Date</th><th>Summary</th></tr></thead>
         <tbody>
       <tr>
+        <td class="date">2026-11-30</td>
+        <td><a href="../session-summaries/2026-11-30-security-phase1-consolidation-summary.md">Consolidate Phase 1 security remediation plan and close leaked-key removal plan</a><p class="summary">Merged the unmerged Nov 2/Nov 5 step-by-step Phase 1 containment plan into upstream/main's Nov 28 security remediation plan (preserving F1–F37), corrected caller assumptions against HEAD (72031f0), closed 2026-11-05-remove-leaked-key-files.md (PR #98), and regenerated docs/plans/index.html.</p><p class="meta">Plan: <a href="2026-10-16-security-remediation.md">2026-10-16-security-remediation.md</a></p></td>
+      </tr>
+      <tr>
         <td class="date">2026-11-28</td>
         <td><a href="../session-summaries/2026-11-28-security-audit-refresh-summary.md">Security audit refresh and remediation plan update (F22–F37)</a><p class="summary">Completed a full quick-profile security-audit run against upstream/main (ca43e25), refreshed read-only live Supabase advisor and catalog baselines, and updated 2026-10-16-security-remediation.md with 16 new findings (F22–F37) and progress deltas on F1–F21.</p></td>
       </tr>
@@ -866,7 +870,7 @@
       </tr>
       <tr>
         <td class="date">2026-11-05</td>
-        <td><a href="../session-summaries/2026-11-05-remove-leaked-key-files-summary.md">Remove leaked Supabase keys from tracked files</a><p class="summary">No tracked file holds a Supabase JWT any more. The key is not revoked and stays in Git history until rotated. Nothing pushed yet.</p></td>
+        <td><a href="../session-summaries/2026-11-05-remove-leaked-key-files-summary.md">Remove leaked Supabase keys from tracked files</a><p class="summary">Merged in PR #98 (cd71e17) and deployed to production. No tracked file holds a Supabase JWT any more. The key is not revoked and stays in Git history until rotated.</p></td>
       </tr>
       <tr>
         <td class="date">2026-11-05</td>
