@@ -2,8 +2,10 @@
 title: Security remediation (credentials, document encryption, authorization and public applicant flows)
 date: 2026-10-16
 status: Draft
-summary: Expanded by the October 27 review, succession scoring dependency, and November 28 security-audit refresh (F22–F37). Contain leaked/default secrets and Gemini key disclosure, replace browser-only credentials, lock post-Oct-27 RPCs and parallel anon-open tables, harden document viewers, and enforce role and office authorization.
+summary: Consolidated 2026-11-30 from upstream/main (Nov 28 F22–F37 refresh) and the unmerged Nov 2/Nov 5 Phase 1 containment plan. PR #98 removed tracked Supabase JWTs (F1 stays open until rotated). Phase 1 is broken into executable PR slices (1A–1D) and owner steps; status remains Draft pending execution approval.
 ---
+
+> **Last updated 2026-11-30.** Consolidated the Nov 2/Nov 5 step-by-step Phase 1 plan (`docs/security-remediation-phase1` / `docs/leaked-key-removal-done`) into `upstream/main` (`72031f0`, PR #120) alongside the Nov 28 audit refresh (F22–F37), and re-verified callers against HEAD. Canonical finding numbers stay **F1–F37**. Nothing in Phase 1 has been executed yet; status stays **Draft**.
 
 ## Goal
 
@@ -17,13 +19,13 @@ Original audit of 2026-10-15, read-only, against the repo and the live project `
 
 | Ref | Finding | Evidence |
 |---|---|---|
-| F1 | A `service_role` key with an expiry claim in 2036 was reported committed in public repos `Jayyoo07/CICTrix` and `dehandenver/CICTrix`. An active service-role key bypasses RLS and grants Auth admin access. Its expiry claim alone does not establish that it remains active. | October 27 local scan reconfirmed service-role JWTs in 25 tracked files: `VERCEL_DEPLOYMENT.md`, `.claude/settings.local.json`, 23 under `scratch/`. The leaked credential was not used to test current validity. |
-| F2 | October 27 catalog inspection found 80 public base tables with RLS off; 78 have all four anon SELECT/INSERT/UPDATE/DELETE grants. | Includes `employee_education`, `employee_history`, many `ipcr_*` tables, `succession_candidates`, `evaluations`, `supervisor_password_resets`. Original count was 76. `employee_documents` now has RLS enabled but still has open-access policies (F3). See the refreshed baseline for grant exceptions. |
+| F1 | A `service_role` key with an expiry claim in 2036 was reported committed in public repos `Jayyoo07/CICTrix` and `dehandenver/CICTrix`. An active service-role key bypasses RLS and grants Auth admin access. Its expiry claim alone does not establish that it remains active. | October 27 local scan reconfirmed service-role JWTs in 25 tracked files (`VERCEL_DEPLOYMENT.md`, `.claude/settings.local.json`, 23 under `scratch/`). *Update 2026-11-05:* [PR #98](https://github.com/dehandenver/CICTrix/pull/98) (`cd71e17`) removed all 25 files/values from HEAD, but the key remains in Git history and is not yet rotated; F1 stays open. |
+| F2 | October 27 catalog inspection found 80 public base tables with RLS off; 78 have all four anon SELECT/INSERT/UPDATE/DELETE grants. | Includes `employee_education`, `employee_history`, many `ipcr_*` tables, `succession_candidates`, `evaluations`, `supervisor_password_resets`. Original count was 76; rose to 81 catalog tables (79 with full anon CRUD) by Nov 26 after `succession_evidence_reviews` was added. `employee_documents` now has RLS enabled but still has open-access policies (F3). |
 | F3 | Tables that do have RLS on use allow-all policies (`using (true)`) for anon. | `employees`, `employee_portal_accounts`, `applicants`, `applicant_attachments`, `employee_children`, `idp_submissions`. `employees` exposes TIN, SSS, GSIS, PhilHealth, Pag-IBIG, birth date, addresses, emergency contacts. |
-| F4 | Portal passwords are stored/compared as plaintext; employee and supervisor credentials are exposed to anon, and office-account passwords to authenticated callers. | Historical counts: `employee_portal_accounts.password` 78 rows, `supervisors.password` 4, `office_role_assignments.account_password` 9; no hashes in that audit. October 27 HEAD verified anonymous access to the employee password column for 130 visible rows without downloading values. Live office-password column grants still allow authenticated SELECT, not anon SELECT. |
-| F5 | Login for employees and promotional applicants is checked in the browser by fetching or caching account rows and comparing passwords. | `src/lib/employeePortalData.ts:92–112,326–337,395–425`; `src/modules/applicant/ApplicantWizard.tsx:1185–1188`. See F19 for password-change and stale-cache consequences. |
-| F6 | Anon can call `SECURITY DEFINER` RPCs that manage accounts: `demo_set_password(account_id, …)` resets anyone's demo password, `demo_create_account` creates accounts with any role. | Advisor `anon_security_definer_function_executable`. |
-| F7 | 10 admin policies trust `user_metadata`, which any signed-in user can edit on themselves. | Advisor `rls_references_user_metadata` (`performance_cycles`, `competencies`, `idp_entries`, `application_activity_log`, `training_course_drafts`, …). |
+| F4 | Portal passwords are stored/compared as plaintext; employee and supervisor credentials are exposed to anon, and office-account passwords to authenticated callers. | Historical counts: `employee_portal_accounts.password` 78 rows, `supervisors.password` 4, `office_role_assignments.account_password` 9; no hashes in that audit. October 27 HEAD verified anonymous access to the employee password column for 130 visible rows (211 rows by Nov 26) without downloading values. Live office-password column grants still allow authenticated SELECT, not anon SELECT. |
+| F5 | Login for employees and promotional applicants is checked in the browser by fetching or caching account rows and comparing passwords. | `src/lib/employeePortalData.ts`; `src/modules/applicant/ApplicantWizard.tsx`. PR #110 removed `localStorage` and `DEMO_ACCOUNT` fallbacks, but connected login still compares plaintext passwords in the browser. |
+| F6 | Anon can call `SECURITY DEFINER` RPCs that manage demo accounts: `demo_set_password(account_id, …)` and `demo_create_account`. *Refined 2026-11-02:* these write only `public.accounts` (0 rows, used solely by `/pm-demo`), not `employee_portal_accounts`, office accounts, or `auth.users`. Severity **Medium** (unauthenticated writes to an isolated demo table and public route). | Advisor `anon_security_definer_function_executable`; function bodies inspected 2026-11-02. |
+| F7 | 10 admin policies trust `user_metadata`, which any signed-in user can edit on themselves. *Refined 2026-11-02:* 3 of the 10 tables (`competencies`, `employee_competencies`, `performance_evaluations`) have RLS **off** (covered by F2); the other 7 require an Auth session (staff-to-admin escalation unless public Auth sign-up is left enabled). | Advisor `rls_references_user_metadata` (`performance_cycles`, `competencies`, `idp_entries`, `application_activity_log`, `training_course_drafts`, …); RLS state checked 2026-11-02. |
 | F8 | `employee-documents` is public with unrestricted bucket-level insert/update/delete policies. `applicant-attachments` is private but allows public reads of files not hidden by the soft-delete helper, and bucket-wide insert/update/delete. | October 27 `storage.buckets` and `storage.objects` policies. Private bucket status alone is not access control when anon SELECT permits downloads/signing. |
 | F9 | FastAPI has unauthenticated data, email and AI routes; privileged handlers use a service-role client. Some routes have since gained authentication. | October 27: 32 router endpoints, 8 without auth dependencies, of which 3 are placeholder auth endpoints. The 5 business endpoints are applicant create/list, email send, competency matching and competency assessment. `evaluations.py` and `weighting.py` now have auth dependencies; do not repeat the old 21-of-32 count. See F17 for authorization holes behind authentication. |
 | F10 | Leaked-password protection remains off; the refreshed advisor reports 44 mutable-search-path functions (34 in the original audit). | Advisors `auth_leaked_password_protection`, `function_search_path_mutable`; snapshot timestamp documented below. |
@@ -59,15 +61,134 @@ The chosen identity architecture is **Supabase Auth for every person who signs i
 2. Decide whether to take the site offline during containment and staged cutover. Key rotation alone does not stop anon access to employee data; Phase 1 must also restrict the exposed data paths, with the full role model delivered in Phase 4.
 3. Confirm who controls `dehandenver/CICTrix` (upstream). Phase 2 needs a force-push there too.
 
-### Phase 1: Contain (same day)
+### Phase 1: Contain (same day, split into safe PR slices + owner steps)
 
-1. **Rotate keys** (Supabase dashboard, done by you): upgrade `backend/requirements.txt` off `supabase==2.4.2` (which rejects `sb_secret_` keys; see F37), create new publishable and secret API keys (`sb_publishable_…` / `sb_secret_…`), switch the app and GitHub Actions to them, then disable the legacy JWT-based `anon` and `service_role` keys. Disabling the legacy keys is what kills the leaked one. Also remove the hardcoded `JWT_SECRET_KEY` and `QUEUE_DRAIN_SECRET` fallbacks (F22, F28), scrub `SYSTEM_DUPLICATION_GUIDE.md:120`, move `GEMINI_API_KEY` from query params to the `x-goog-api-key` header and redact upstream errors (F23), and rotate `GEMINI_API_KEY` if any public 502 error could have exposed it.
-2. Update the keys in Vercel env vars (`VITE_SUPABASE_ANON_KEY`, backend `SUPABASE_SERVICE_ROLE_KEY`, strong random `JWT_SECRET_KEY` and `QUEUE_DRAIN_SECRET`), GitHub Actions secrets, local `.env`, and any teammate's machine. Redeploy.
-3. Inventory exact function signatures and revoke unsafe effective `EXECUTE` grants from **PUBLIC as well as `anon` and `authenticated`** on demo account functions and unauthorized mutation RPCs, including `undo_document_validation`, `finalize_ipcr_surfaces`, `sync_ipcr_performance_competencies`, `build_ipcr_semester_roster`, `evaluate_sor_publication`, `reserve_plantilla_slot`, `revoke_plantilla_reservation`, and the five L&D planning RPCs (`finalize_training_course_draft`, `promote_training_plan_entry`, `publish_training_plan`, `unpublish_training_plan`, `rollover_training_plan`) — live catalog on November 26 confirmed `anon_exec = true` on every one of these (F25–F26). Regrant only intended callers after authorization exists. `sync_salaries_for_grade` returns `trigger`, not an ordinary callable RPC; protect writes to its source table and audit its body rather than treating it as a directly exploitable HTTP endpoint.
-4. Turn on leaked-password protection in Auth settings.
-5. Review Supabase logs (API and Auth) since the first leak commit for service-role traffic you don't recognise, and save what you find.
-6. Contain F11–F12 immediately: restrict anonymous document access and rater writes; stop distributing the shared private key; remove the browser fallback; generate a replacement key outside source control. Inventory affected ciphertext before retiring the old key. Re-encrypt or rewrap existing files under a versioned key scheme; keep the old key only in a controlled migration/recovery process until verified. Rotation cannot make already copied ciphertext and a leaked key confidential again.
-7. Restrict public reads/writes on sensitive tables and disable unnecessary public backend operations while the portal cutover is prepared. Taking the Vercel website offline alone does not close direct Supabase REST, RPC or Storage access.
+*Consolidated 2026-11-30 from the Nov 2/Nov 5 Phase 1 plan (`docs/security-remediation-phase1`, `docs/leaked-key-removal-done`), the Nov 28 F22–F37 refresh, and caller checks against `upstream/main` (`72031f0`). Not approved for execution yet.*
+
+**Goal.** Kill the leaked `service_role` key, eliminate backend default secrets and Gemini key disclosure, block unauthenticated RPC/AI/SMTP abuse, stop bulk plaintext password downloads, and remove browser-side PII/XSS/private-key leaks — without breaking any active portal. Anonymous reads of `employees` PII and open Storage writes stay open until Phases 3–4 because the Employee and Office portals still run as `anon`; that gap is why Phase 0.2's offline decision matters.
+
+**Who does what.** Steps marked *(owner)* are Supabase Dashboard, Vercel, or GitHub settings actions performed by the project owner. Steps marked *(PR 1A–1D)* are scoped repository PRs merged to `dehandenver/CICTrix:main` so the Supabase GitHub integration applies migrations automatically (never hand-apply repo migrations).
+
+**Verified portal sign-in dependencies on `upstream/main` (`72031f0`):**
+
+| Caller | Sign-in | Runs as | Relevant calls |
+|---|---|---|---|
+| RSP / PM / L&D / Super Admin (`LoginPage.tsx`) | Supabase Auth | `authenticated` | `undo_document_validation`, `evaluate_sor_publication`, `reserve_plantilla_slot`, `revoke_plantilla_reservation`, 5 L&D planning RPCs, `GET /api/applicants/` (`QualifiedApplicantsRSPPage.tsx:90`), `POST /api/email/send` (`src/lib/email.ts:40`), rater writes (`RaterManagementPage.tsx`) |
+| Interviewer (`InterviewerLogin.tsx`) | Supabase Auth | `authenticated` | `get_document_decryption_key`, `POST /api/email/send`, `POST /api/evaluations/` |
+| Employee portal & Office Account Console (`/office/*`, mounts `Phase2RatingPanel` at `OfficeAccountConsole.tsx:1190`) | Browser plaintext password compare against `employee_portal_accounts` (remote-only since PR #110; `DEMO_ACCOUNT`/localStorage fallback removed) | `anon` | `employee_portal_accounts`, `employees`, `read_pds_section`, `save_pds_section`, `finalize_ipcr_surfaces` (via `Phase2RatingPanel` → `ipcrRatings.ts:422`), `supervisors`, `office_role_assignments` (non-password columns) |
+| `/pm-demo` (`App.tsx:619`, `DemoRoot`) | `demo_login` RPC | `anon` | `demo_login`, `demo_set_password`, `demo_create_account` (isolated `public.accounts` table only) |
+| Interviewer login pre-check (`interviewerAccess.ts`) | none yet | `anon` | `raters` SELECT |
+
+#### 1.1 Preconditions *(owner)*
+
+- Answer Phase 0.1–0.3 (real vs. demo data and DPO assessment started; offline decision; upstream owner coordination).
+- Save a private pre-change snapshot (outside the repo) of current function ACLs, table grants, policies, Auth settings, and the current Vercel production revision for rollback reference.
+
+#### 1.2 Backend containment & Supabase API key rotation *(PR 1A first, then owner)*
+
+**PR 1A — Backend auth, secret fallbacks, Gemini key leak, hygiene, and key-rotation unblock (F1 prereq, F9, F20–F24, F28, F37):**
+1. Upgrade `supabase==2.4.2` in **both** `requirements.txt` and `backend/requirements.txt` to a release that accepts `sb_secret_…` keys (`supabase==2.4.2` raises `SupabaseException: Invalid API key` on `sb_secret_` keys). Run backend tests; confirm `@supabase/supabase-js` works with `sb_publishable_` on preview/local.
+2. Remove the dead HS256 `verify_token()` fast-path from `backend/app/utils/dependencies.py` (`get_authenticated_user`, `get_current_user`), remove placeholder `/api/auth/login` (501) if unused, delete the hardcoded `JWT_SECRET_KEY` fallback in `backend/app/core/config.py:25` (fail startup if unset while retained), and scrub the published demo secret at `SYSTEM_DUPLICATION_GUIDE.md:120` (F22).
+3. Remove the `'cictrix-queue-drain-secret'` fallback in `backend/app/routes/competency_assessment.py:601`; either remove `/queue/drain` (since GitHub Actions runs `run_competency_queue.py` via CLI) or fail closed with HTTP 503 when unset, compare with `hmac.compare_digest`, and cap `limit <= 10` (F28).
+4. Pass `GEMINI_API_KEY` via `headers={"x-goog-api-key": api_key}` instead of URL query `params` in `backend/app/utils/gemini.py:60–61`; catch `httpx.HTTPError` and raise sanitized errors (status code + correlation ID only, zero raw URL/key text) across routes, `competency_assessment_runs.last_error`, and CLI stdout (F23).
+5. Require authenticated staff roles on unauthenticated backend routes: `POST /api/email/send` (RSP/Interviewer/Super Admin, cap recipients/body; pass Supabase Bearer token from `src/lib/email.ts:40`), `GET /api/applicants/` (RSP/Super Admin; pass Bearer token from `src/components/QualifiedApplicantsRSPPage.tsx:90`), `POST /api/competency-assessment/assess` and `POST /api/competency-matching/analyze` (`PM`/`LND` + `.is_("deleted_at", "null")` + bounded payload; zero active `src/` callers confirmed on `72031f0`) (F9, F20, F24).
+6. Remove full applicant PII stdout logging and raw exception text in `backend/app/routes/applicants.py` (F21), and make `db.get_service_client()` fail closed if `SUPABASE_SERVICE_ROLE_KEY` is unset.
+7. Add `.vercelignore` excluding `backend/.env*` and non-runtime admin scripts (`backend/run_sql.py`, `backend/apply_supabase_migrations.py`, `backend/run_migrations.py`, `backend/test_*.py`), and update `.gitignore` to ignore `*.local.sql`, `backups/`, and `.env.*` (with `!.env.example`) (F37).
+
+**Owner dashboard actions (immediately after PR 1A merges and deploys):**
+1. **Disable public Auth sign-up:** Supabase → Authentication → Sign In / Providers → turn off "Allow new users to sign up". The app has no `signUp` call and all Auth users are staff; leaving sign-up on lets outsiders mint the Auth sessions needed by F7, F12, and F13.
+2. **Create and roll out new API keys:** Supabase → Project Settings → API Keys → create `sb_publishable_…` and `sb_secret_…`, then update every consumer in the connection inventory below:
+
+| Connection | Key used | Reads from | Rotation action |
+|---|---|---|---|
+| Frontend (`src/lib/supabase.ts`) | publishable | Vercel `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` | Update Vercel, redeploy |
+| Backend on Vercel (`api/index.py`, `supabase_client.py`) | publishable + secret | Vercel `SUPABASE_KEY`, `SUPABASE_SERVICE_ROLE_KEY` | Update Vercel (requires PR 1A `supabase` upgrade) |
+| GitHub Actions (`competency-assessment-queue.yml`) | publishable + secret | Repo secrets `SUPABASE_KEY`, `SUPABASE_SERVICE_ROLE_KEY` (fork + upstream) | Update secrets in each repo running the workflow |
+| Local queue worker (`run-queue.bat`, `backend/run_competency_queue.py`) | secret | `backend/.env` | Update `backend/.env` |
+| Tracked `scripts/*.mjs` and collaborator env files | publishable + secret | `.env`, `.env.local`, `.env.seed`, `backend/.env` | Each collaborator updates local files |
+| Supabase Edge Functions | none (0 deployed) | — | None |
+
+3. Set strong random production values for `JWT_SECRET_KEY` and `QUEUE_DRAIN_SECRET` in Vercel, and rotate `GEMINI_API_KEY` if any public 502 error could have exposed it.
+4. **Disable legacy JWT `anon` and `service_role` keys** in Supabase Dashboard. This is the step that kills the leaked key. Verify with a harmless `HEAD … limit=0` request that the old `service_role` JWT returns 401 while every portal still loads and signs in. (Rollback: re-enable legacy keys only during an active outage and log the exposure window.)
+
+#### 1.3 Revoke public execution on unsafe RPCs & cap queue *(PR 1B)*
+
+Create a migration with `npx supabase migration new phase1_revoke_public_rpcs` (plus remove `/pm-demo` and cap the queue workflow). Verified against Nov 26 live catalog and `72031f0` callers:
+
+| Function | Phase 1 action | Reason / caller check |
+|---|---|---|
+| `demo_create_account(...)`, `demo_set_password(uuid,text)`, `demo_login(text,text)` | Revoke from `PUBLIC`, `anon`, `authenticated` | Only used by `/pm-demo`; remove `/pm-demo` route and `DemoRoot` import from `src/App.tsx:33,619` in the same PR. |
+| `undo_document_validation(uuid,text)` | Revoke from `PUBLIC`, `anon`; keep `authenticated` | Called by RSP (`applicantDocumentEvents.ts:70`, Auth-signed). Role/actor hardening follows in Phase 4.10. |
+| `evaluate_sor_publication(text)` | Revoke from `PUBLIC`, `anon`; keep `authenticated` | Called only by `SummaryOfRatings` (`PMDashboard`/`LNDDashboard`, Auth-signed). |
+| `build_ipcr_semester_roster(integer)`, `sync_ipcr_performance_competencies(uuid,uuid)` | Revoke from `PUBLIC`, `anon`; keep `authenticated` (or `service_role` only if DB-internal) | Zero direct browser `rpc()` callers on `72031f0`. |
+| `reserve_plantilla_slot(...)`, `revoke_plantilla_reservation(uuid)` | Revoke from `PUBLIC`, `anon`; keep `authenticated` | Called only by RSP (`plantillaSlots.ts:504,522`, Auth-signed). |
+| `finalize_training_course_draft`, `promote_training_plan_entry`, `publish_training_plan`, `unpublish_training_plan`, `rollover_training_plan` | Revoke from `PUBLIC`, `anon`; keep `authenticated` | Called only by L&D Admin (`trainingPipeline.ts`, `trainingPlan.ts`, Auth-signed). |
+| `finalize_ipcr_surfaces(uuid)` | **Keep `anon` until Phase 3** (add `v_ts.phase2_approved_at IS NOT NULL` guard now) | `Phase2RatingPanel` is mounted inside `OfficeAccountConsole.tsx:1190` (`/office/*`), which runs as `anon` until Phase 3. Revoking `anon` here would break Dept Head Phase 2 finalization. |
+| `read_pds_section`, `save_pds_section` | **Keep `anon` until Phase 3** | Called by Employee Portal (runs as `anon` until Phase 3 Auth cutover). |
+| `resolve_application_reference(text)` | **Keep until Phase 4.4** | Public tracker dependency; fold into the F13 verification redesign. |
+
+- Trigger-returning functions (`sync_salaries_for_grade`, `assign_application_reference_no`, `enqueue_competency_*_run`, `record_vacancy_for_new_open_posting`, etc.) cannot be called over PostgREST directly; protect writes to their source tables in Phase 4.
+- In the same PR, pass `--limit 25` to `python backend/run_competency_queue.py` in `.github/workflows/competency-assessment-queue.yml` (F25).
+
+#### 1.4 Document private-key & `raters` containment *(PR 1B or 1C, then owner)*
+
+1. *(PR)* `src/lib/crypto/_internal/keys.ts`: remove the connected-mode fallback to `DEFAULT_PRIVATE_KEY_BASE64`. Throw on any failed or empty `get_document_decryption_key` RPC. Keep the development key out of production bundles (`npm run build` check confirms bare Base64 key string is absent from `dist/`) (F11).
+2. *(PR)* `raters`: revoke `anon` INSERT/UPDATE/DELETE and drop anon write policies (`raters_anon_all`). Keep `anon` SELECT for the interviewer login pre-check until Phase 3. Rater management already runs as `authenticated` (F12).
+3. *(owner)* Generate a replacement RSA key pair offline, but **do not swap the stored key yet**: existing ciphertext in `applicant-attachments` has no key-version header. First inventory encrypted files and write a versioned re-wrap plan (`Phase 1.4b`) before rotating.
+
+#### 1.5 Stop bulk plaintext password reads *(PR 1C)*
+
+Revoking `employee_portal_accounts.password` alone breaks browser-side employee login, and revoking any column breaks `select('*')` in PostgREST. Phase 1 stopgap (F4):
+
+1. Migration: add `verify_employee_login(p_username text, p_password text)` (`SECURITY DEFINER`, `SET search_path = public, pg_temp`), returning the active `employee_portal_accounts` row **without** the `password` column. Grant `EXECUTE` to `anon` only (revoke from `PUBLIC`).
+2. Switch `src/lib/employeePortalData.ts` connected login and password-change verification to call `verify_employee_login` (never selecting `password` to the browser).
+3. **Before** revoking columns, replace every remaining `select('*')` on `employee_portal_accounts` and `supervisors` with explicit non-password column lists. Verified sites on `72031f0`: `src/lib/employeePortalData.ts:401`, `src/lib/api/officeDirectory.ts:166`, `src/lib/api/supervisors.ts:62` (grep again before writing the migration).
+4. Revoke table-level SELECT and regrant all non-password columns on `employee_portal_accounts` (`anon`, `authenticated`), `supervisors` (`anon`, `authenticated`), and `office_role_assignments` (`authenticated` on `account_password`).
+
+Residual: this stops bulk password downloads immediately, but does not issue verified Auth JWTs or replace the 211 compromised plaintext passwords; full cutover remains Phase 3.
+
+#### 1.6 Non-breaking frontend containment & Admin Settings *(PR 1D)*
+
+1. Remove `cachePreviewableFiles()` in connected-mode submissions (`ApplicantWizard.tsx:1103`) and clear `localStorage['cictrix_attachment_previews']` on app startup/logout (F30).
+2. Remove the unauthenticated debounced Employee ID PII prefill in `ApplicantWizard.tsx:482–525` so promotional PII loads only after login verification (F27).
+3. Harden SPA route guards and interviewer logout (`src/App.tsx`): fail closed (`'missing'`) on `getSession()` errors, derive `AdminRoute` roles from verified `user_roles` (`is_active = true`) instead of `sessionStorage.role`, verify a live Supabase Auth session in `InterviewerRoute` + revoke when `raters` returns 0 rows or errors, and call `supabase.auth.signOut()` on interviewer logout (F18, F31). Also filter `is_active = true` in `src/modules/admin/LoginPage.tsx` (F16 frontend part).
+4. Migrate `PMDashboard.tsx:1720` onto `ViewFirstDocumentPreview`, remove the `view.officeapps.live.com` iframe branch from `DocumentPreviewModal.tsx`, and restrict active document viewers (`applicantDocuments.ts`, `documentViewing.ts`, `employeeDocuments.ts`) to Storage keys + safe non-active MIME allowlists (`application/pdf`, `image/png`, `image/jpeg`, `image/webp`) (F29, F32).
+5. Replace `Math.random()` temp password generators and hardcoded `'ChangeMe@123'`/`'Cictrix@2026'` defaults with CSPRNG + `must_change_password: true`, and neutralize CSV formula prefixes (`=`, `+`, `-`, `@`, `\t`, `\r`) in active `rsp-archives` and `LNDDashboard` exports (F36).
+6. Cherry-pick / adapt the already-approved Admin Settings fix (`58bcbf2` on unmerged branch `fix/real-password-changes`: real `supabase.auth.updateUser` password change in `src/lib/adminAuth.ts` + removal of unwired 2FA/backup/SMTP stubs in `SettingsPage.tsx`).
+
+#### 1.7 Auth & dependency settings *(owner + PR)*
+
+- *(owner)* Supabase → Authentication → enable leaked-password protection (F10).
+- *(PR, separate commit so it can be reverted independently)* Run `npm audit fix` (on `72031f0`: 3 high — `react-router`, `react-router-dom`, `ws`; 1 moderate — `dompurify`; all marked `fixAvailable: true`) and run the full test suite + portal click-through.
+
+#### 1.8 Log review *(owner)*
+
+Export Supabase API/Auth logs as far back as retention allows plus Vercel function logs. Check for unrecognized `service_role` traffic, `demo_*` calls, `raters` inserts, and bulk `employees`/`employee_portal_accounts` reads; save privately for the DPO.
+
+#### 1.9 Explicitly deferred out of Phase 1
+
+| Exposure | Why it waits | Phase |
+|---|---|---|
+| Anon reads/writes on `employees` PII and 81 RLS-off tables | Employee and Office portals run as `anon`; locking tables breaks them until Auth cutover | 3, then 4 / 4A |
+| `finalize_ipcr_surfaces`, `read_pds_section`, `save_pds_section` anon execute | Called by Office Console / Employee Portal as `anon` until Auth cutover | 3 / 4.2 |
+| Public `employee-documents` bucket, open Storage writes, and upload quotas | Stored `getPublicUrl` links and anon employee uploads depend on it | 4.7 |
+| Document RSA key swap and ciphertext re-wrap (`F11` Phase 1.4b) | Needs encrypted-file inventory and key-version header migration first | 1.4b / 4.7 |
+| 10 `user_metadata` RLS policies | Needs `app_role()` and `user_roles` cutover | 3.5 |
+| Git history purge (`git filter-repo`) | Must happen after key rotation and with `dehandenver/CICTrix` owner coordination | 2 |
+
+#### 1.10 Phase 1 exit checks
+
+- Old `service_role` JWT returns 401 on `HEAD … limit=0`; app, backend, and queue worker run cleanly on `sb_publishable_`/`sb_secret_` keys.
+- Self-service Supabase Auth sign-up is refused; leaked-password protection is enabled.
+- Forged HS256 JWTs signed with `'cictrix-default-jwt-secret-key'` or `'demo-jwt-secret-key-cictrix-2026'` return 401; `/api/competency-assessment/queue/drain` with `'cictrix-queue-drain-secret'` returns 401/503 (or is removed).
+- Simulated Gemini 4xx/5xx errors return generic 502s with zero `key=` material in HTTP responses, `competency_assessment_runs.last_error`, or stdout.
+- Unauthenticated `POST /api/email/send`, `GET /api/applicants/`, `POST /api/competency-matching/analyze`, and `POST /api/competency-assessment/assess` return 401; authenticated RSP/Interviewer email and applicant list flows still work.
+- `has_function_privilege('anon', ...)` and `PUBLIC` ACLs are false for every revoked RPC in 1.3; `/pm-demo` is removed; Dept Head Phase 2 finalization and Employee PDS still work.
+- `anon` cannot write `raters` or SELECT `employee_portal_accounts.password` / `supervisors.password`; `authenticated` cannot SELECT `office_role_assignments.account_password`; employee login works via `verify_employee_login`.
+- Failed `get_document_decryption_key` fails closed; production `dist/` contains no private key string.
+- `localStorage['cictrix_attachment_previews']` stays empty; `/apply` promotional toggle refuses unauthenticated PII lookup; `AdminRoute`/`InterviewerRoute` fail closed and interviewer logout signs out of Supabase Auth; active document viewers block `text/html`/`image/svg+xml`/`javascript:` and never emit `view.officeapps.live.com`; CSV exports neutralize formula prefixes.
+- `git check-ignore` matches `scripts/rotate-admin-credentials.local.sql`, `backups/x`, and `backend/.env.staging`; dry `vercel build` excludes `.env*` and `backend/run_sql.py`.
+- `npx tsc --noEmit`, `npm run lint`, `npm test`, and a click-through of each portal pass.
 
 ### Phase 2: Purge history
 
@@ -128,7 +249,10 @@ The approved succession workflow has **no additional HR approval queue**. This s
 
 ## Risks
 
-- **Phase 1 breaks anything that hardcodes the old keys,** including the local scripts in the repo root and `scratch/`. They need the new keys from `.env`.
+- **Phase 1 breaks anything that hardcodes the old keys,** including local scripts in `scratch/`. They need the new keys from `.env`.
+- **The backend cannot use `sb_secret_` keys on `supabase==2.4.2`.** Upgrade both `requirements.txt` and `backend/requirements.txt` (Phase 1.2 PR 1A) before rotating keys, or every backend route goes down.
+- **Column revokes break `select('*')`.** Phase 1.5 must replace every `select('*')` on `employee_portal_accounts` and `supervisors` before or in the same release as the password column revoke.
+- **Revoking `anon` on `finalize_ipcr_surfaces` early breaks Dept Head Phase 2 rating approval,** because `Phase2RatingPanel` mounts inside `OfficeAccountConsole` (`/office/*`, currently `anon`). Keep it open until Phase 3 Auth cutover.
 - **Phase 4 breaks screens.** Many components read tables directly with the anon client; each table group needs its UI paths tested in every portal before it goes live.
 - **Succession trust depends on source integrity.** Protecting review rows while leaving qualification records or position requirements anonymously editable permits manipulated rankings. Conversely, disabling source access without compatible authenticated PDS/L&D/office clients can interrupt legitimate work. Phase 4A is a coordinated release gate, not a blanket live lockdown.
 - **Force-push disrupts collaborators** and any open PRs on both repos; it needs coordination with whoever owns upstream.
@@ -140,7 +264,7 @@ The approved succession workflow has **no additional HR approval queue**. This s
 
 ## Checks to run
 
-- After Phase 1: a request with the old service-role key returns 401; the app and queue worker work with the new `sb_publishable_`/`sb_secret_` keys; a forged HS256 JWT signed with `'cictrix-default-jwt-secret-key'` or `'demo-jwt-secret-key-cictrix-2026'` returns 401 (F22); `POST /api/competency-assessment/queue/drain` with `'cictrix-queue-drain-secret'` returns 401 (F28); simulated Gemini 4xx/5xx errors return generic 502s with zero `key=` material in HTTP responses, `competency_assessment_runs.last_error`, or stdout (F23); `has_function_privilege('anon', ...)` is false for all revoked mutation RPCs (F25–F26).
+- After Phase 1: all exit checks in Phase 1.10.
 - After Phase 2: secret scanning passes on a fresh clone and built assets; assert the leaked service-role, demo JWT secret, and private-key material are absent, including bare Base64 keys; `git check-ignore` matches `scripts/rotate-admin-credentials.local.sql`, `backups/x`, and `backend/.env.staging`, and a dry `vercel build` bundle contains no `.env*` or `run_sql.py` (F37).
 - After Phase 3: no plaintext password column/cache exists; anonymous and non-super-admin `authenticated` password-column access fails; every portal signs in, changes its password durably and signs out of the underlying Auth session; `/apply` promotional toggle refuses employee PII lookup before authentication (F27); tampering with `sessionStorage['cictrix_admin_session'].role` or forcing a `getSession()` error fails closed in `AdminRoute`, and deleting a rater row revokes `InterviewerRoute` (F31); temp password generators use CSPRNG with zero hardcoded defaults (F36).
 - After Phase 4: Supabase security advisors show 0 `ERROR` lints; pgTAP/API tests prove role, owner, office, interviewer assignment and workflow boundaries for SELECT/INSERT/UPDATE/DELETE and RPCs (including `read_pds_section`/`save_pds_section`, `applicant_category_scores`, `succession_evidence_reviews`, `finalize_ipcr_surfaces` rejecting `phase2_approved_at IS NULL`, `PUT /api/offices/{id}/weighting-config` atomic attribution, and `/from-applicant/{id}` rejecting unauthorized callers before querying `applicants`; F25–F26, F34). Anonymous calls to `/api/competency-assessment/assess`, `/api/competency-matching/analyze`, `/api/email/send`, and `/api/applicants/` fail before side effects (F24). Active document viewers reject `text/html`/`image/svg+xml`/`javascript:` and never emit `view.officeapps.live.com` iframes (F29, F32); `localStorage['cictrix_attachment_previews']` is empty after submission (F30); upload handlers enforce size/MIME/extension/sanitized-key checks (F33); active CSV exports neutralize leading `=`, `+`, `-`, `@` (F36).
@@ -304,7 +428,8 @@ Ran a full `quick`-profile `security-audit` pass against `upstream/main` commit 
 | **F36** | Medium | Code-confirmed | **Weak `Math.random()` temp passwords, hardcoded reset defaults (`ChangeMe@123` / `Cictrix@2026`), and active CSV formula injection.** `employeePortalData.ts:1304`, `supervisors.ts:32-51`, `officeRoles.ts:366`, and `scripts/sync-rsp-portals.mjs:36-38,141` (`DEFAULT_PORTAL_PASSWORD = 'Cictrix@2026'` without `must_change_password: true`) use non-cryptographic randomness or public defaults. Active CSV exports in `rsp-archives/_internal/model.ts` and `LNDDashboard.tsx` do not neutralize leading `=`, `+`, `-`, `@` characters. | Replace all `Math.random()` generators with `crypto.getRandomValues` / `node:crypto.randomInt`, remove hardcoded `'ChangeMe@123'` and `'Cictrix@2026'` defaults, and enforce `must_change_password: true` (prior to Phase 3 Auth cutover); prefix leading `=`, `+`, `-`, `@`, `\t`, `\r` cells with `'` in a shared CSV serializer used by `rsp-archives` and `LNDDashboard`. **(Phase 3.4, 4.11)** |
 | **F37** | Medium | Code-confirmed; CI/Vercel settings `needs_validation` | **Deployment, CI, and operator-script hygiene gaps.** `backend/requirements.txt:4` pins `supabase==2.4.2` (blocking F1 `sb_secret_` rotation) and unmaintained `python-jose==3.3.0` while leaving 7 packages unpinned; `vercel.json:6` bundles `backend/**` with no `.vercelignore` (and `.gitignore:27-32` lists only 6 `.env` names); `.github/workflows/*.yml` omit `permissions:` and use mutable `@v4`/`@v5` tags; `scripts/apply-sql.mjs:103` and `apply-migrations.mjs:118` disable Postgres TLS verification (`rejectUnauthorized: false`); `scripts/rotate-admin-credentials.sql:15` relies on `.gitignore:13` `*.local`, which does **not** ignore `*.local.sql` (nor `backups/`). | Upgrade `supabase` SDK, remove/replace `python-jose`, and lock Python deps with hashes; add `.vercelignore` + `.env.*`/`*.local.sql`/`backups/` in `.gitignore`; add `permissions: contents: read` and SHA-pinned actions to `.github/workflows/*.yml`; switch `scripts/apply-*.mjs` to `rejectUnauthorized: true` with Supabase Root CA; delete `backend/run_sql.py` and extend `scripts/check-migrations.mjs` to reject 0-byte SQL and security regressions. **(Phase 1.1, 2.5, 5.2–5.3)** |
 
-**Additional scope notes from the November 28 `quick`-profile audit:**
+**Additional scope notes from the November 28 `quick`-profile audit and November 30 consolidation:**
+- **Cross-reference to unmerged Nov 2 / Nov 14 branches (consolidated 2026-11-30):** The unmerged `docs/security-remediation-phase1` and `docs/leaked-key-removal-done` branches used temporary numbers F22–F25 for Nov 2 items; in this canonical **F1–F37** plan they map to: Nov 2 F22 (queue drain default) → **F28**, Nov 2 F25 (default `JWT_SECRET_KEY`) → **F22**, Nov 2 F24 (connected-mode `DEMO_ACCOUNT` fallback) → **closed by PR #110** (`2026-11-19-employee-credential-consistency.md`, verified in `src/lib/employeePortalData.ts:185`), and Nov 2 F23 (`npm audit --omit=dev`) → **Phase 1.7** (re-checked 2026-11-30: 3 high `react-router`/`react-router-dom`/`ws`, 1 moderate `dompurify`, 0 critical). The unmerged `fix/real-password-changes` branch holds an already-approved commit (`58bcbf2`) implementing real `supabase.auth.updateUser` password changes in `src/lib/adminAuth.ts` and removing fake controls from `SettingsPage.tsx`, scheduled into Phase 1.6 step 6.
 - **Deferred surfaces (`quick_profile_final_critic`, live-checked where possible):** (1) `user_metadata` RLS policies (10 active lints, already F7); (2) 5 L&D planning RPCs (`finalize_training_course_draft`, `promote_training_plan_entry`, `publish_training_plan`, `unpublish_training_plan`, `rollover_training_plan` — live-confirmed `anon_exec = true` with mutable `search_path`, added to Phase 1.3) plus `semester_transition_state` and `idp_submissions`; (3) Supabase Realtime publication (8 public tables live-published, noted in Phase 4.9); (4) `EditApplicantDetailsModal.tsx` direct PostgREST writes to `applicants`.
 - **Rejected as cross-boundary findings (tracked as hardening only):** `backend/main.py` wildcard CORS with `allow_credentials=True` (FastAPI uses non-ambient `HTTPBearer` headers, zero cookies); missing `X-Frame-Options`/`frame-ancestors` clickjacking headers (no cookie auth; portals use `sessionStorage` or partitioned `localStorage`); `src/modules/admin/SettingsPage.tsx` unwired security controls (UI placeholder defect — wire password change to `supabase.auth.updateUser()` and remove fake 2FA/backup buttons, not an attacker boundary bypass).
 - **Additional verified dead-code cleanups:** Unescaped print templates (`QualifiedApplicantsPage.tsx`, `ApplicantRankingPage.tsx`, `LndTrainingEvaluation.tsx`) and `EmployeeDetailPage.tsx` remain unmounted; active `hiringFlow.ts:printCredentialCards` escapes HTML properly. Also verified `migrations/20261026102622` uses `ON CONFLICT (key_name) DO UPDATE` (F11 fix must stop replay overwrites) and `get_document_decryption_key()` omits `pg_temp` from `SET search_path` (F12 fix).
