@@ -16,10 +16,16 @@ import smtplib
 from email.message import EmailMessage
 from typing import List, Optional, Union
 
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field, field_validator
 
+from app.core.security import TokenData
+from app.utils.dependencies import require_role
+
 router = APIRouter(prefix="/api/email", tags=["email"])
+
+MAX_RECIPIENTS = 50
+MAX_EMAIL_BODY_CHARS = 50_000
 
 # Simple-but-correct email pattern; matches Pydantic's expectations for
 # typical recipient addresses without requiring the email-validator package.
@@ -39,7 +45,14 @@ class SendEmailRequest(BaseModel):
         description="Single recipient or a list of recipients.",
     )
     subject: str = Field(..., min_length=1, max_length=200)
-    body: str = Field(..., min_length=1)
+    body: str = Field(..., min_length=1, max_length=MAX_EMAIL_BODY_CHARS)
+
+    @field_validator("subject")
+    @classmethod
+    def _validate_subject(cls, value: str) -> str:
+        if "\r" in value or "\n" in value:
+            raise ValueError("Email subject cannot contain line breaks.")
+        return value
 
     @field_validator("to")
     @classmethod
@@ -48,6 +61,8 @@ class SendEmailRequest(BaseModel):
             return _validate_email_address(value)
         if not value:
             raise ValueError("Recipient list cannot be empty.")
+        if len(value) > MAX_RECIPIENTS:
+            raise ValueError(f"Recipient list cannot exceed {MAX_RECIPIENTS} addresses.")
         return [_validate_email_address(v) for v in value]
     # Optional metadata that the frontend may pass through for logging/template
     # context. Not required for sending — kept loose so we don't reject calls.
@@ -76,17 +91,19 @@ def _get_smtp_settings() -> dict:
 
 
 @router.post("/send", response_model=SendEmailResponse)
-async def send_email(payload: SendEmailRequest) -> SendEmailResponse:
+async def send_email(
+    payload: SendEmailRequest,
+    current_user: TokenData = Depends(
+        require_role("RSP", "INTERVIEWER", "RATER", "ADMIN", "PM", "LND")
+    ),
+) -> SendEmailResponse:
     settings = _get_smtp_settings()
 
     if not settings["user"] or not settings["password"]:
         # Fail fast with a clear hint so the admin knows what to configure.
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail=(
-                "Email is not configured. Set SMTP_USER and SMTP_PASSWORD in "
-                "backend/.env (see backend/README.md for full setup)."
-            ),
+            detail="Email service is not configured.",
         )
 
     recipients: List[str] = (
@@ -115,33 +132,21 @@ async def send_email(payload: SendEmailRequest) -> SendEmailResponse:
             with smtplib.SMTP_SSL(settings["host"], settings["port"], timeout=30) as smtp:
                 smtp.login(settings["user"], settings["password"])
                 smtp.send_message(msg)
-    except smtplib.SMTPAuthenticationError as exc:
-        # Safely extract error message from SMTP exception
-        error_msg = str(exc)
-        if hasattr(exc, 'smtp_error') and exc.smtp_error:
-            try:
-                error_msg = exc.smtp_error.decode(errors='ignore') if isinstance(exc.smtp_error, bytes) else str(exc.smtp_error)
-            except (AttributeError, TypeError):
-                error_msg = str(exc)
-        
+    except smtplib.SMTPAuthenticationError:
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
-            detail=(
-                "SMTP authentication failed. For Gmail, you must use an App "
-                "Password (not your regular password). "
-                f"Underlying error: {error_msg}"
-            ),
-        ) from exc
-    except smtplib.SMTPException as exc:
+            detail="SMTP authentication failed.",
+        ) from None
+    except smtplib.SMTPException:
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
-            detail=f"SMTP error while sending email: {exc}",
-        ) from exc
-    except OSError as exc:
+            detail="Email delivery failed due to an upstream SMTP error.",
+        ) from None
+    except OSError:
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
-            detail=f"Network error reaching SMTP server: {exc}",
-        ) from exc
+            detail="Network error reaching email server.",
+        ) from None
 
     return SendEmailResponse(
         success=True,

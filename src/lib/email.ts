@@ -6,6 +6,8 @@
  * relative path will hit whatever serves /api.
  */
 
+import { supabase } from './supabase';
+
 export interface SendEmailPayload {
   to: string | string[];
   subject: string;
@@ -19,6 +21,16 @@ export interface SendEmailResult {
   success: boolean;
   deliveredTo: string[];
   message: string;
+}
+
+async function getAuthHeader(): Promise<Record<string, string>> {
+  try {
+    const { data } = await supabase.auth.getSession();
+    const token = data.session?.access_token;
+    return token ? { Authorization: `Bearer ${token}` } : {};
+  } catch {
+    return {};
+  }
 }
 
 /**
@@ -37,9 +49,10 @@ export async function sendEmail(payload: SendEmailPayload): Promise<SendEmailRes
 
   let response: Response;
   try {
+    const authHeaders = await getAuthHeader();
     response = await fetch('/api/email/send', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...authHeaders },
       body: JSON.stringify(body),
     });
   } catch (networkError) {

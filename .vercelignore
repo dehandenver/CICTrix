@@ -1,0 +1,21 @@
+# Exclude local environment files, non-runtime scripts, tests, and local backups
+# from Vercel serverless bundles (vercel.json includes backend/**).
+.env
+.env.*
+backend/.env
+backend/.env.*
+backend/.venv
+backend/**/__pycache__
+backend/run_sql.py
+backend/apply_supabase_migrations.py
+backend/run_migrations.py
+backend/run_reload.py
+backend/check_rls.py
+backend/test_*.py
+scratch
+backups
+*.local.sql
+.claude
+.worktrees
+.opencode
+.tools

@@ -113,11 +113,11 @@ In the Vercel project configuration screen under **Environment Variables**, add 
 | Key | Description | Example / Value |
 |---|---|---|
 | `VITE_SUPABASE_URL` | HR Demo Supabase URL | `https://your-demo-project.supabase.co` |
-| `VITE_SUPABASE_ANON_KEY` | HR Demo Public Anon Key | `eyJhbGci...` |
+| `VITE_SUPABASE_ANON_KEY` | HR Demo Public Publishable Key | `sb_publishable_...` |
 | `SUPABASE_URL` | HR Demo Supabase URL | `https://your-demo-project.supabase.co` |
-| `SUPABASE_KEY` | HR Demo Public Anon Key | `eyJhbGci...` |
-| `SUPABASE_SERVICE_ROLE_KEY` | HR Demo Service Role Key | `eyJhbGci...` |
-| `JWT_SECRET_KEY` | Secret key for auth tokens | `demo-jwt-secret-key-cictrix-2026` |
+| `SUPABASE_KEY` | HR Demo Public Publishable Key | `sb_publishable_...` |
+| `SUPABASE_SERVICE_ROLE_KEY` | HR Demo Secret Key | `sb_secret_...` |
+| `QUEUE_DRAIN_SECRET` | Random secret for `/api/competency-assessment/queue/drain` | `<generate-random-32-byte-secret>` |
 
 ### C. Deploy
 1. Click **Deploy**.

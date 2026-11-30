@@ -1,7 +1,5 @@
 from fastapi import APIRouter, HTTPException, status
 from app.models.user import LoginRequest, LoginResponse, UserRole
-from app.core.supabase_client import db
-from app.core.security import create_access_token
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 

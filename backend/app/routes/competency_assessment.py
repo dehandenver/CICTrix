@@ -1,14 +1,17 @@
 # backend/app/routes/competency_assessment.py
+import hmac
 import json
 import math
 from datetime import datetime, timedelta
-from fastapi import APIRouter, HTTPException, Header, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Header, Query, status
 from pydantic import BaseModel, Field
 from typing import List, Optional, Dict, Any
 
 from app.core.config import settings
+from app.core.security import TokenData
 from app.core.supabase_client import db
-from app.utils.gemini import generate_content as gemini_generate_content
+from app.utils.dependencies import require_role
+from app.utils.gemini import GeminiAPIError, generate_content as gemini_generate_content
 from app.prompts.competency_assessment import (
     SYSTEM_PROMPT,
     OUTPUT_SCHEMA,
@@ -84,7 +87,13 @@ async def match_employee_targets(
     ).eq("id", employee_id).execute()
 
     if not emp_res.data:
-        emp_res = client.table("employees").select("id, first_name, last_name, position").eq("id", employee_id).execute()
+        emp_res = (
+            client.table("employees")
+            .select("id, first_name, last_name, position")
+            .eq("id", employee_id)
+            .is_("deleted_at", "null")
+            .execute()
+        )
         if not emp_res.data:
             raise HTTPException(status_code=404, detail="Employee not found")
         employee = emp_res.data[0]
@@ -181,17 +190,29 @@ async def match_employee_targets(
         return insert_res.data or []
     except HTTPException:
         raise
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"AI matching backfill failed: {e}")
+    except GeminiAPIError as e:
+        raise HTTPException(status_code=502, detail=str(e)) from None
+    except Exception:
+        raise HTTPException(status_code=500, detail="AI matching backfill failed.") from None
 
-@router.post("/assess")
-async def assess_employee_competencies(req: CompetencyAssessmentRequest):
-    client = db.get_service_client()
+
+async def run_employee_competency_assessment(
+    req: CompetencyAssessmentRequest,
+    client: Optional[Any] = None,
+):
+    if client is None:
+        client = db.get_service_client()
     
     # ── 1. Fetch employee details ─────────────────────────────────────────────
     emp_res = client.table("employees_with_department").select("id, full_name, current_position, department").eq("id", req.employee_id).execute()
     if not emp_res.data:
-        emp_res = client.table("employees").select("id, first_name, last_name, position").eq("id", req.employee_id).execute()
+        emp_res = (
+            client.table("employees")
+            .select("id, first_name, last_name, position")
+            .eq("id", req.employee_id)
+            .is_("deleted_at", "null")
+            .execute()
+        )
         if not emp_res.data:
             raise HTTPException(status_code=404, detail="Employee not found")
         employee = emp_res.data[0]
@@ -458,8 +479,10 @@ async def assess_employee_competencies(req: CompetencyAssessmentRequest):
             temperature=0.3,
         )
         qual_res = _extract_json(response)
-    except Exception as e:
-        raise HTTPException(status_code=502, detail=f"Gemini qualitative analysis call failed: {e}")
+    except GeminiAPIError as e:
+        raise HTTPException(status_code=502, detail=str(e)) from None
+    except Exception:
+        raise HTTPException(status_code=502, detail="Gemini qualitative analysis call failed.") from None
 
     # ── 9. Persist assessment results in database ─────────────────────────────
     # Fetch competencies UUID mapping by querying the `competencies` table
@@ -587,19 +610,37 @@ async def assess_employee_competencies(req: CompetencyAssessmentRequest):
         "model": settings.GEMINI_MODEL
     }
 
+
+@router.post("/assess")
+async def assess_employee_competencies(
+    req: CompetencyAssessmentRequest,
+    current_user: TokenData = Depends(require_role("PM", "LND", "ADMIN")),
+):
+    return await run_employee_competency_assessment(req)
+
+
+MAX_QUEUE_DRAIN_LIMIT = 10
+
+
 @router.post("/queue/drain", response_model=QueueDrainResponse)
 async def drain_competency_queue_endpoint(
     x_queue_secret: Optional[str] = Header(None, alias="X-Queue-Secret"),
-    limit: int = Query(default=10, ge=1, le=50),
+    limit: int = Query(default=10, ge=1, le=MAX_QUEUE_DRAIN_LIMIT),
     retry_failed: bool = Query(default=False),
 ):
     """
     Operator / Cron drain endpoint (Step 6).
     Guarded by shared secret header `X-Queue-Secret`.
-    Processes up to `limit` pending jobs from `competency_assessment_runs`.
+    Fails closed (503) when `QUEUE_DRAIN_SECRET` is not configured.
     """
-    expected_secret = settings.QUEUE_DRAIN_SECRET or "cictrix-queue-drain-secret"
-    if not x_queue_secret or x_queue_secret != expected_secret:
+    expected_secret = (settings.QUEUE_DRAIN_SECRET or "").strip()
+    if not expected_secret:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Queue drain endpoint is not configured.",
+        )
+
+    if not x_queue_secret or not hmac.compare_digest(x_queue_secret, expected_secret):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid or missing X-Queue-Secret header.",

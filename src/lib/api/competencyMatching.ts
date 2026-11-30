@@ -58,9 +58,18 @@ export async function analyzeCompetencies(
   req: CompetencyMatchRequest
 ): Promise<CompetencyMatchResult> {
   try {
+    let authHeaders: Record<string, string> = {};
+    try {
+      const { data } = await supabaseClient.auth.getSession();
+      const token = data.session?.access_token;
+      if (token) authHeaders = { Authorization: `Bearer ${token}` };
+    } catch {
+      authHeaders = {};
+    }
+
     const res = await fetch(`${API_BASE_URL}/competency-matching/analyze`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...authHeaders },
       body: JSON.stringify({ persist: true, ...req }),
     });
 

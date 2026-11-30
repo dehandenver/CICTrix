@@ -28,7 +28,7 @@ class SupabaseManager:
                     print(f"[WARNING] Failed to initialize service client: {e}")
                     self.service_client = None
             else:
-                print(f"[WARNING] SUPABASE_SERVICE_ROLE_KEY not configured. Using anon client for all operations.")
+                print("[WARNING] SUPABASE_SERVICE_ROLE_KEY not configured. Privileged service operations will fail closed.")
                 
         except ImportError:
             print("⚠️  WARNING: Supabase module not available. Using mock client.")
@@ -46,11 +46,10 @@ class SupabaseManager:
         return self.client
 
     def get_service_client(self):
-        """Get service role client for admin operations, fallback to anon client"""
-        if self.service_client is not None:
-            return self.service_client
-        # Fallback to anon client
-        return self.get_client()
+        """Get service role client for privileged backend operations. Fails closed if unset."""
+        if self.service_client is None:
+            raise RuntimeError("Supabase service client not initialized or unconfigured.")
+        return self.service_client
 
 
 # Global instance
